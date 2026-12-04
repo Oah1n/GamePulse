@@ -28,6 +28,7 @@ struct MihoyoQRSession: Sendable {
     let ticket: String
     let url: String
     let deviceID: String
+    let appVersion: String
 }
 
 struct MihoyoAppCredentials: Sendable {
@@ -82,7 +83,7 @@ actor MihoyoClient {
     static let shared = MihoyoClient()
 
     private static let qrAppID = "bll8iq97cem8"
-    private static let qrAppVersion = "2.90.1"
+    private static let fallbackQRAppVersion = "2.120.0"
     private static let qrDeviceFP = "38d7fa104e5d7"
 
     private let session: URLSession
@@ -90,6 +91,7 @@ actor MihoyoClient {
     private var deviceFP: String
     private var isDeviceFPRegistered: Bool
     private var geetestSolution: MihoyoGeetestSolution?
+    private var resolvedQRAppVersion: String?
 
     private init() {
         let defaults = UserDefaults.standard
@@ -118,11 +120,12 @@ actor MihoyoClient {
 
     func createAppQRLogin() async throws -> MihoyoQRSession {
         let loginDeviceID = randomLoginDeviceID()
+        let appVersion = await currentQRAppVersion()
         let url = URL(string: "https://passport-api.mihoyo.com/account/ma-cn-passport/app/createQRLogin")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        appQRHeaders(deviceID: loginDeviceID).forEach {
+        appQRHeaders(deviceID: loginDeviceID, appVersion: appVersion).forEach {
             request.setValue($0.value, forHTTPHeaderField: $0.key)
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: [:])
@@ -134,7 +137,12 @@ actor MihoyoClient {
             throw MihoyoError.invalidResponse
         }
         DiagnosticLog.write("created full-authorization app QR")
-        return MihoyoQRSession(ticket: ticket, url: qrURL, deviceID: loginDeviceID)
+        return MihoyoQRSession(
+            ticket: ticket,
+            url: qrURL,
+            deviceID: loginDeviceID,
+            appVersion: appVersion
+        )
     }
 
     func pollAppQRLogin(session loginSession: MihoyoQRSession) async throws -> MihoyoAppQRState {
@@ -142,7 +150,7 @@ actor MihoyoClient {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        appQRHeaders(deviceID: loginSession.deviceID).forEach {
+        appQRHeaders(deviceID: loginSession.deviceID, appVersion: loginSession.appVersion).forEach {
             request.setValue($0.value, forHTTPHeaderField: $0.key)
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: ["ticket": loginSession.ticket])
@@ -206,7 +214,12 @@ actor MihoyoClient {
             throw MihoyoError.invalidResponse
         }
         DiagnosticLog.write("created web-cookie QR")
-        return MihoyoQRSession(ticket: ticket, url: qrURL, deviceID: loginDeviceID)
+        return MihoyoQRSession(
+            ticket: ticket,
+            url: qrURL,
+            deviceID: loginDeviceID,
+            appVersion: resolvedQRAppVersion ?? Self.fallbackQRAppVersion
+        )
     }
 
     func pollWebQRLogin(session loginSession: MihoyoQRSession) async throws -> MihoyoWebQRState {
@@ -278,7 +291,10 @@ actor MihoyoClient {
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("stoken=\(stoken); stuid=\(uid); mid=\(mid)", forHTTPHeaderField: "Cookie")
-        request.setValue(Self.qrUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            Self.qrUserAgent(appVersion: resolvedQRAppVersion ?? Self.fallbackQRAppVersion),
+            forHTTPHeaderField: "User-Agent"
+        )
 
         let object = try await requestObject(request)
         guard let data = object["data"] as? [String: Any],
@@ -289,19 +305,19 @@ actor MihoyoClient {
         return cookieToken
     }
 
-    private static var qrUserAgent: String {
-        "Mozilla/5.0 miHoYoBBS/\(qrAppVersion) Capture/2.2.0"
+    private static func qrUserAgent(appVersion: String) -> String {
+        "Mozilla/5.0 miHoYoBBS/\(appVersion) Capture/2.2.0"
     }
 
-    private func appQRHeaders(deviceID: String) -> [String: String] {
+    private func appQRHeaders(deviceID: String, appVersion: String) -> [String: String] {
         [
-            "User-Agent": Self.qrUserAgent,
+            "User-Agent": Self.qrUserAgent(appVersion: appVersion),
             "Accept": "*/*",
             "Accept-Language": "zh-cn",
             "x-rpc-app_id": Self.qrAppID,
-            "x-rpc-app_version": Self.qrAppVersion,
-            "x-rpc-account_version": Self.qrAppVersion,
-            "x-rpc-sdk_version": Self.qrAppVersion,
+            "x-rpc-app_version": appVersion,
+            "x-rpc-account_version": appVersion,
+            "x-rpc-sdk_version": appVersion,
             "x-rpc-client_type": "3",
             "x-rpc-game_biz": "bbs_cn",
             "x-rpc-device_id": deviceID,
@@ -309,6 +325,35 @@ actor MihoyoClient {
             "x-rpc-device_model": "Mi 14",
             "x-rpc-device_name": "Mihoyo Capture"
         ]
+    }
+
+    private func currentQRAppVersion() async -> String {
+        if let resolvedQRAppVersion { return resolvedQRAppVersion }
+        let fallback = Self.fallbackQRAppVersion
+        guard let url = URL(string: "https://itunes.apple.com/lookup?id=1470182559&country=cn") else {
+            resolvedQRAppVersion = fallback
+            return fallback
+        }
+        do {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 8
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let results = object["results"] as? [[String: Any]],
+                  let version = results.first?["version"] as? String,
+                  version.range(of: #"^\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil else {
+                throw MihoyoError.invalidResponse
+            }
+            resolvedQRAppVersion = version
+            DiagnosticLog.write("resolved current mihoyo app version: \(version)")
+            return version
+        } catch {
+            resolvedQRAppVersion = fallback
+            DiagnosticLog.write("using fallback mihoyo app version: \(fallback)")
+            return fallback
+        }
     }
 
     private func webQRHeaders(deviceID: String) -> [String: String] {

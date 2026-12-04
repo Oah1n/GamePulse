@@ -10,7 +10,7 @@ GamePulse（游戏脉冲）是一款常驻 macOS 菜单栏的游戏状态组件�
 
 ## 安装
 
-1. 从 GitHub Releases 下载 `GamePulse-macOS-universal-v1.0.0.zip`。
+1. 从 GitHub Releases 下载最新的 `GamePulse-macOS-universal` 压缩包。
 2. 解压后将 `GamePulse.app` 拖入“应用程序”文件夹。
 3. 首次启动时，按住 Control 点击应用，选择“打开”，再确认一次。
 4. 启动后点击屏幕右上角菜单栏中的仪表图标。

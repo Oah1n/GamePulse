@@ -18,7 +18,7 @@ public sealed record MihoyoRole(string GameBiz, string Region, string GameUid, s
 public sealed class MihoyoClient(SettingsStore settings)
 {
     private const string QrAppId = "bll8iq97cem8";
-    private const string QrVersion = "2.90.1";
+    private const string QrVersion = "2.120.0";
     private const string QrDeviceFp = "38d7fa104e5d7";
     private readonly HttpClient _client = ApiHttp.CreateClient();
 

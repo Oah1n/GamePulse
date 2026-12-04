@@ -32,7 +32,7 @@ GamePulse 是一款 macOS 菜单栏与 Windows 系统托盘游戏状态组件。
 
 请在仓库右侧的 **Releases** 页面下载对应平台成品：
 
-- macOS：`GamePulse-macOS-universal-v1.0.0.zip`
+- macOS：`GamePulse-macOS-universal-v1.0.1.zip`
 - Windows：`GamePulse-Windows-x64.zip`
 
 macOS 版支持 macOS 14 及更高版本，同时包含 Apple 芯片与 Intel 版本。详细步骤见 [macOS 使用说明](docs/macOS-使用说明.md)。

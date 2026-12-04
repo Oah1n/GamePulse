@@ -4,8 +4,9 @@ set -euo pipefail
 PROJECT_ROOT="${0:A:h:h}"
 RELEASE_DIR="$PROJECT_ROOT/dist"
 APP_PATH="$RELEASE_DIR/GamePulse.app"
-ARCHIVE_PATH="$RELEASE_DIR/GamePulse-macOS-universal-v1.0.0.zip"
-CHECKSUM_PATH="$RELEASE_DIR/GamePulse-macOS-universal-v1.0.0.sha256"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PROJECT_ROOT/Resources/Info.plist")"
+ARCHIVE_PATH="$RELEASE_DIR/GamePulse-macOS-universal-v$VERSION.zip"
+CHECKSUM_PATH="$RELEASE_DIR/GamePulse-macOS-universal-v$VERSION.sha256"
 
 "$PROJECT_ROOT/scripts/package_app.sh"
 
